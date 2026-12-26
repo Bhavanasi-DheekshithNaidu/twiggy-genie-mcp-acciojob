@@ -8,6 +8,7 @@ exact same layer exposed by the Twiggy MCP server.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Generator
 from typing import Any
@@ -21,6 +22,8 @@ from backend.config import get_settings
 from backend.guardrails import GuardrailViolation
 from backend.models import User
 
+logger = logging.getLogger("twiggy.agent")
+
 # In-memory multi-turn conversation store keyed by (user_id, session_id)
 _CONVERSATIONS: dict[tuple[str, str], list[BaseMessage]] = {}
 MAX_HISTORY_MESSAGES = 20
@@ -31,11 +34,23 @@ def reset_conversation(user_id: str, session_id: str = "default") -> None:
     _CONVERSATIONS.pop((user_id, session_id), None)
 
 
+def _clean_secret(value: str | None) -> str:
+    """Strip accidental whitespace or literal quotes (e.g. '""') from env vars."""
+    return (value or "").strip().strip('"').strip("'")
+
+
+def _is_transient_llm_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("timeout", "timed out", "rate limit", "429", "502", "503", "temporarily"))
+
+
 def _get_llm():
-    """Return Gemini LLM if configured, else Groq LLM."""
+    """Return Gemini LLM if configured with a real key, else Groq LLM."""
     settings = get_settings()
     candidates = []
-    if settings.google_api_key:
+    google_key = _clean_secret(settings.google_api_key)
+    groq_key = _clean_secret(settings.groq_api_key)
+    if google_key and google_key.lower() not in {"none", "null"}:
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -44,14 +59,14 @@ def _get_llm():
                     f"gemini/{settings.gemini_model}",
                     ChatGoogleGenerativeAI(
                         model=settings.gemini_model,
-                        google_api_key=settings.google_api_key,
+                        google_api_key=google_key,
                         temperature=0.1,
                     ),
                 )
             )
-        except Exception:
-            pass
-    if settings.groq_api_key:
+        except Exception as exc:
+            logger.warning("Failed to initialize Gemini client: %s", exc)
+    if groq_key and groq_key.lower() not in {"none", "null"}:
         try:
             from langchain_groq import ChatGroq
 
@@ -60,13 +75,13 @@ def _get_llm():
                     f"groq/{settings.groq_model}",
                     ChatGroq(
                         model=settings.groq_model,
-                        api_key=settings.groq_api_key,
+                        api_key=groq_key,
                         temperature=0.1,
                     ),
                 )
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to initialize Groq client: %s", exc)
     return candidates
 
 
@@ -324,6 +339,8 @@ def stream_genie_turn(
             "tool_calls": [],
             "latency_ms": round((time.perf_counter() - started) * 1000),
             "model": "none",
+            "error": True,
+            "error_message": "NO_LLM_CONFIGURED",
         }
         return
 
@@ -344,6 +361,7 @@ def stream_genie_turn(
     used_model = llm_candidates[0][0]
 
     last_err: Exception | None = None
+    had_error = False
     for model_label, base_llm in llm_candidates:
         used_model = model_label
         llm_with_tools = base_llm.bind_tools(tools)
@@ -352,7 +370,15 @@ def stream_genie_turn(
         try:
             yield {"type": "meta", "model": used_model}
             for _ in range(MAX_TOOL_STEPS):
-                ai_msg: AIMessage = llm_with_tools.invoke(working_messages)
+                try:
+                    ai_msg: AIMessage = llm_with_tools.invoke(working_messages)
+                except Exception as invoke_exc:
+                    if _is_transient_llm_error(invoke_exc):
+                        logger.warning("Transient error on %s (%s), retrying once...", used_model, invoke_exc)
+                        time.sleep(0.6)
+                        ai_msg = llm_with_tools.invoke(working_messages)
+                    else:
+                        raise
                 working_messages.append(ai_msg)
 
                 if not ai_msg.tool_calls:
@@ -387,10 +413,12 @@ def stream_genie_turn(
             last_err = None
             break
         except Exception as exc:
+            logger.warning("Provider %s failed (%s); trying fallback if available.", used_model, exc)
             last_err = exc
             continue
 
     if last_err is not None:
+        had_error = True
         final_reply = f"Sorry, the LLM provider returned an error: {last_err}"
 
     # Stream reply in readable chunks for smooth UX (G1)
@@ -407,6 +435,8 @@ def stream_genie_turn(
         "tool_calls": tool_trace,
         "latency_ms": round((time.perf_counter() - started) * 1000),
         "model": used_model,
+        "error": had_error,
+        "error_message": str(last_err) if last_err else None,
     }
 
 

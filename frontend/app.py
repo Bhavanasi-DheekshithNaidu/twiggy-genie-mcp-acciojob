@@ -3,7 +3,7 @@
 Connects to the FastAPI backend via API_BASE_URL (default: http://localhost:8000).
 """
 
-import base64
+import html
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -165,6 +165,39 @@ st.markdown(
         background: rgba(255,255,255,0.22);
         color: #ffffff;
     }
+    .timeline-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        margin: 12px 0 10px 0;
+        flex-wrap: wrap;
+    }
+    .tl-step {
+        flex: 1;
+        min-width: 90px;
+        text-align: center;
+        padding: 6px 8px;
+        border-radius: 10px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: rgba(148, 163, 184, 0.08);
+        opacity: 0.65;
+    }
+    .tl-done {
+        background: rgba(22, 163, 74, 0.16);
+        border-color: rgba(22, 163, 74, 0.50);
+        color: #15803d;
+        opacity: 1;
+    }
+    .tl-active {
+        background: linear-gradient(120deg, #FC8019, #EA580C);
+        border-color: #EA580C;
+        color: #ffffff;
+        opacity: 1;
+        box-shadow: 0 4px 12px rgba(252, 128, 25, 0.30);
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -212,6 +245,36 @@ def _veg_badge(veg_type: str) -> str:
 def _spice_flames(level: int) -> str:
     lvl = max(1, min(5, int(level or 1)))
     return "🌶️" * lvl
+
+
+def _esc(val) -> str:
+    """Safely HTML-escape any dynamic value before rendering inside HTML templates."""
+    return html.escape(str(val if val is not None else ""))
+
+
+def _render_order_timeline(current_status: str, stages: list[str]) -> str:
+    if current_status == "CANCELLED":
+        return "<div class='tl-step' style='background:rgba(220,38,38,0.14);border-color:rgba(220,38,38,0.5);color:#b91c1c;opacity:1;'>✖ ORDER CANCELLED</div>"
+    idx = stages.index(current_status) if current_status in stages else 0
+    labels = {
+        "PLACED": "Placed",
+        "ACCEPTED": "Accepted",
+        "PREPARING": "Preparing",
+        "OUT_FOR_DELIVERY": "On the way",
+        "DELIVERED": "Delivered",
+    }
+    parts = ["<div class='timeline-row'>"]
+    for i, stg in enumerate(stages):
+        label = labels.get(stg, stg.replace("_", " ").title())
+        if i < idx or current_status == "DELIVERED":
+            cls, icon = "tl-step tl-done", "✓"
+        elif i == idx:
+            cls, icon = "tl-step tl-active", "●"
+        else:
+            cls, icon = "tl-step", "○"
+        parts.append(f"<div class='{cls}'>{icon} {_esc(label)}</div>")
+    parts.append("</div>")
+    return "".join(parts)
 
 
 def _cuisine_emoji(cuisine: str) -> str:
@@ -506,15 +569,17 @@ with st.sidebar:
 
 # ---------- Main Area ----------
 greet, meal_sub = _ist_greeting()
+safe_first_name = _esc(user["name"].split()[0] if user.get("name") else "Guest")
+safe_allergens = _esc(", ".join(user.get("allergens", [])) or "none")
 st.markdown(
     f"""
     <div class="hero-banner">
-        <p class="hero-title">🍛 {greet}, {user['name'].split()[0]}! Welcome to Twiggy Genie</p>
-        <p class="hero-sub">{meal_sub} · Voice, Hinglish &amp; MCP-protected ordering</p>
-        <span class="hero-pill">📍 {user['city']}</span>
-        <span class="hero-pill">🛡️ Diet: {user['diet']}</span>
-        <span class="hero-pill">🚫 Allergens: {', '.join(user.get('allergens', [])) or 'none'}</span>
-        <span class="hero-pill">💰 Budget: ₹{user.get('default_budget', 500)}</span>
+        <p class="hero-title">🍛 {_esc(greet)}, {safe_first_name}! Welcome to Twiggy Genie</p>
+        <p class="hero-sub">{_esc(meal_sub)} · Voice, Hinglish &amp; MCP-protected ordering</p>
+        <span class="hero-pill">📍 {_esc(user['city'])}</span>
+        <span class="hero-pill">🛡️ Diet: {_esc(user['diet'])}</span>
+        <span class="hero-pill">🚫 Allergens: {safe_allergens}</span>
+        <span class="hero-pill">💰 Budget: ₹{_esc(user.get('default_budget', 500))}</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -612,11 +677,14 @@ with main_tab:
         if not cart.get("items"):
             st.markdown('<div class="cart-card">Your cart is empty. Ask Genie to find something delicious!</div>', unsafe_allow_html=True)
         else:
-            st.markdown(f"**{cart['restaurant_name']}** · ETA ~`{cart.get('eta_minutes', '?')} min`")
+            st.markdown(
+                f"<div class='cart-card'><b>{_esc(cart['restaurant_name'])}</b> · ETA ~<code>{_esc(cart.get('eta_minutes', '?'))} min</code></div>",
+                unsafe_allow_html=True,
+            )
             for item in cart["items"]:
                 st.markdown(
-                    f"- **{item['quantity']}× {item['dish_name']}** — ₹{item['line_total']}  \n"
-                    f"  <small>`{item['dish_id']}` · {item['veg_type']} · spice {item['spice_level']}/5</small>",
+                    f"- {_veg_badge(item['veg_type'])} **{item['quantity']}× {_esc(item['dish_name'])}** — ₹{item['line_total']}  \n"
+                    f"  <small><code>{_esc(item['dish_id'])}</code> · {_esc(item['veg_type'])} · {_spice_flames(item['spice_level'])}</small>",
                     unsafe_allow_html=True,
                 )
             st.divider()
@@ -676,14 +744,11 @@ with orders_tab:
     for o in orders:
         with st.container(border=True):
             top1, top2, top3 = st.columns([2, 1, 1])
-            top1.markdown(f"### {o['order_id']} · {o['restaurant_name']}")
-            top2.markdown(f"<span class='status-pill'>{o['status']}</span>", unsafe_allow_html=True)
+            top1.markdown(f"### {_esc(o['order_id'])} · {_esc(o['restaurant_name'])}")
+            top2.markdown(f"<span class='status-pill'>{_esc(o['status'])}</span>", unsafe_allow_html=True)
             top3.markdown(f"**₹{o['total']}** · ETA `{o['eta_minutes']}m`")
 
-            if o["status"] != "CANCELLED":
-                stages = o["timeline"]
-                progress = (stages.index(o["status"]) + 1) / len(stages) if o["status"] in stages else 0
-                st.progress(progress, text=" → ".join(stages))
+            st.markdown(_render_order_timeline(o["status"], o["timeline"]), unsafe_allow_html=True)
 
             st.write(", ".join(f"{it['quantity']}× {it['dish_name']}" for it in o["items"]))
             st.caption(f"Deliver to: {o['delivery_address']}")
@@ -717,12 +782,12 @@ with catalog_tab:
                 f"""
                 <div class="rest-banner" style="background:{c_grad};">
                     <div>
-                        <div style="font-size:1.1rem;font-weight:800;">{c_emoji} {rest['name']}{status_tag}</div>
-                        <div style="font-size:0.8rem;opacity:0.92;">{rest['id']} · {rest['cuisine']} · {rest['distance_km']} km</div>
+                        <div style="font-size:1.1rem;font-weight:800;">{c_emoji} {_esc(rest['name'])}{_esc(status_tag)}</div>
+                        <div style="font-size:0.8rem;opacity:0.92;">{_esc(rest['id'])} · {_esc(rest['cuisine'])} · {_esc(rest['distance_km'])} km</div>
                     </div>
                     <div style="text-align:right;">
-                        <span class="rating-pill">★ {rest['rating']}</span><br/>
-                        <span class="eta-pill">⏱ {rest['eta_minutes']} min</span>
+                        <span class="rating-pill">★ {_esc(rest['rating'])}</span><br/>
+                        <span class="eta-pill">⏱ {_esc(rest['eta_minutes'])} min</span>
                     </div>
                 </div>
                 """,
@@ -738,12 +803,12 @@ with catalog_tab:
                         dishes = mr.json().get("dishes", [])
                         for d in dishes[:10]:
                             jain_html = " <span class='jain-pill'>JAIN</span>" if d["jain_friendly"] else ""
-                            safe_txt = "✅ Safe" if d["safe_for_user"] else f"⚠️ {'; '.join(d['safety_issues'])}"
+                            safe_txt = "✅ Safe" if d["safe_for_user"] else f"⚠️ {_esc('; '.join(d['safety_issues']))}"
                             st.markdown(
                                 f"<div class='dish-card'>"
-                                f"{_veg_badge(d['veg_type'])} <b>{d['name']}</b> <code>{d['id']}</code>{jain_html}"
-                                f"<br/>₹<b>{d['price']}</b> · {_spice_flames(d['spice_level'])} · "
-                                f"⏱ {d['eta_minutes']} min · ★ {d['rating']} · {safe_txt}"
+                                f"{_veg_badge(d['veg_type'])} <b>{_esc(d['name'])}</b> <code>{_esc(d['id'])}</code>{jain_html}"
+                                f"<br/>₹<b>{_esc(d['price'])}</b> · {_spice_flames(d['spice_level'])} · "
+                                f"⏱ {_esc(d['eta_minutes'])} min · ★ {_esc(d['rating'])} · {safe_txt}"
                                 f"</div>",
                                 unsafe_allow_html=True,
                             )

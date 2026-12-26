@@ -210,3 +210,91 @@ def test_mcp_exposes_exact_required_tools():
         "cancel_order",
     }
     assert required.issubset(names), f"Missing MCP tools: {required - names}"
+
+
+def test_cart_modification_after_preview_rejected(client: TestClient):
+    h = _eval_token(client, diet="veg", allergens=[], city="Bengaluru")
+    client.post("/api/cart/items", headers=h, json={"dish_id": "D0001", "quantity": 1})
+    prev = client.post("/api/orders/preview", headers=h).json()
+
+    # Modify cart after preview (bait-and-switch attempt)
+    client.post("/api/cart/items", headers=h, json={"dish_id": "D0001", "quantity": 2})
+
+    r = client.post("/api/orders", headers=h, json={"confirmation_id": prev["confirmation_id"]})
+    assert r.status_code == 409
+    assert r.json()["detail"]["error"] == "CART_MODIFIED"
+
+
+def test_cross_user_order_isolation(client: TestClient):
+    h1 = _eval_token(client, diet="veg", allergens=[], city="Bengaluru")
+    h2 = _eval_token(client, diet="veg", allergens=[], city="Bengaluru")
+
+    client.post("/api/cart/items", headers=h1, json={"dish_id": "D0001", "quantity": 1})
+    prev = client.post("/api/orders/preview", headers=h1).json()
+    placed = client.post("/api/orders", headers=h1, json={"confirmation_id": prev["confirmation_id"]}).json()
+
+    # User 2 cannot track or cancel User 1's order
+    assert client.get(f"/api/orders/{placed['order_id']}", headers=h2).status_code == 404
+    assert client.post(f"/api/orders/{placed['order_id']}/cancel", headers=h2).status_code == 404
+
+
+def test_eggetarian_diet_allows_egg_blocks_nonveg(client: TestClient):
+    h_egg = _eval_token(client, diet="eggetarian", allergens=[], city="Bengaluru")
+    # D0002 is nonveg -> MUST be blocked
+    r_nv = client.post("/api/cart/items", headers=h_egg, json={"dish_id": "D0002", "quantity": 1})
+    assert r_nv.status_code == 400
+    assert r_nv.json()["detail"]["error"] == "DIET_VIOLATION"
+
+    # Find an egg dish at an open restaurant -> MUST be allowed
+    db = SessionLocal()
+    try:
+        egg_dish = (
+            db.query(Dish)
+            .join(Restaurant, Dish.restaurant_id == Restaurant.id)
+            .filter(Restaurant.is_open.is_(True), Dish.veg_type == "egg")
+            .first()
+        )
+        assert egg_dish is not None
+    finally:
+        db.close()
+
+    r_ok = client.post("/api/cart/items", headers=h_egg, json={"dish_id": egg_dish.id, "quantity": 1})
+    assert r_ok.status_code == 200
+
+
+def test_llm_fallback_and_failure_honesty(monkeypatch):
+    from langchain_core.messages import AIMessage
+    from backend import agent
+    from backend.models import User
+
+    class _FailingLLM:
+        def bind_tools(self, _tools):
+            return self
+
+        def invoke(self, _msgs):
+            raise TimeoutError("simulated provider timeout")
+
+    class _WorkingLLM:
+        def bind_tools(self, _tools):
+            return self
+
+        def invoke(self, _msgs):
+            return AIMessage(content="Fallback worked safely.")
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).first()
+        # Case 1: primary times out, fallback succeeds
+        monkeypatch.setattr(agent, "_get_llm", lambda: [("primary", _FailingLLM()), ("fallback", _WorkingLLM())])
+        res = agent.run_genie_turn(db, user, "hi", session_id="test-fallback")
+        assert res["error"] is False
+        assert res["model"] == "fallback"
+        assert "Fallback worked" in res["reply"]
+
+        # Case 2: all providers fail -> MUST report error=True (never false success)
+        monkeypatch.setattr(agent, "_get_llm", lambda: [("primary", _FailingLLM())])
+        res2 = agent.run_genie_turn(db, user, "hi", session_id="test-all-fail")
+        assert res2["error"] is True
+        assert res2["error_message"] is not None
+    finally:
+        db.close()

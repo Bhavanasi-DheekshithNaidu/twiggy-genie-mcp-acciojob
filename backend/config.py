@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     confirmation_ttl_seconds: int = 600  # 10 minutes
     high_value_threshold_inr: int = 2000
 
+    # Security / CORS (comma-separated origins, e.g. "https://twiggy-genie-web-4whp.onrender.com,http://localhost:8501")
+    cors_origins: str = "http://localhost:8501,http://127.0.0.1:8501,https://twiggy-genie-web-4whp.onrender.com"
+
     # LLM providers (free-tier friendly)
     google_api_key: str = ""
     gemini_model: str = "gemini-2.0-flash"

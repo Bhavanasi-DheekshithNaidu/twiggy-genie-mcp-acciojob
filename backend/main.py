@@ -8,12 +8,13 @@ Mounts:
 
 import asyncio
 import json
+import logging
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend import services
@@ -24,6 +25,7 @@ from backend.auth import (
     hash_password,
     verify_password,
 )
+from backend.config import get_settings
 from backend.db import SessionLocal, get_db, init_db
 from backend.guardrails import GuardrailViolation
 from backend.mcp_server import build_mcp_asgi_app, mcp
@@ -44,10 +46,18 @@ from backend.schemas import (
 from backend.seed import seed_database
 
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("twiggy.api")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
     seed_database()
+    logger.info("Twiggy Genie API & MCP server initialized.")
     # Keep FastMCP session manager running when mounted under FastAPI
     async with mcp.session_manager.run():
         yield
@@ -60,13 +70,25 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_raw_origins = [o.strip() for o in get_settings().cors_origins.split(",") if o.strip()]
+_allow_wildcard = "*" in _raw_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["*"] if _allow_wildcard else _raw_origins,
+    allow_credentials=not _allow_wildcard,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Structured error boundary — logs details server-side, never leaks internals/secrets."""
+    logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"error": "INTERNAL_ERROR", "message": "An unexpected server error occurred."},
+    )
 
 
 def _user_profile(user: User) -> UserProfileResponse:
