@@ -21,58 +21,127 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Modern Twiggy/Swiggy-inspired styling (dark & light mode friendly)
+# Studio-grade Twiggy food-app styling (Plus Jakarta Sans, glass cards, pill tabs, inline chat bar)
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 2.8rem; padding-bottom: 2rem; }
-    .hero-banner {
-        background: linear-gradient(120deg, #FC8019 0%, #FF5200 100%);
-        color: white;
-        padding: 18px 22px;
-        border-radius: 16px;
-        margin-bottom: 16px;
-        box-shadow: 0 8px 24px rgba(252, 128, 25, 0.25);
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    html, body, [class*="css"] {
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    .hero-title { font-size: 1.55rem; font-weight: 800; margin: 0; line-height: 1.2; }
-    .hero-sub { font-size: 0.92rem; opacity: 0.94; margin-top: 4px; margin-bottom: 0; }
+    .block-container { padding-top: 2.6rem; padding-bottom: 5rem; max-width: 1320px; }
+
+    /* Hero banner */
+    .hero-banner {
+        background: linear-gradient(125deg, #FF6B00 0%, #FC8019 48%, #E11D48 100%);
+        color: #ffffff;
+        padding: 20px 26px;
+        border-radius: 18px;
+        margin-bottom: 16px;
+        box-shadow: 0 12px 32px rgba(252, 128, 25, 0.28);
+        border: 1px solid rgba(255,255,255,0.16);
+    }
+    .hero-title { font-size: 1.65rem; font-weight: 800; margin: 0; letter-spacing: -0.02em; line-height: 1.2; }
+    .hero-sub { font-size: 0.92rem; opacity: 0.95; margin-top: 5px; margin-bottom: 0; }
     .hero-pill {
         display: inline-block;
-        background: rgba(255,255,255,0.22);
-        padding: 2px 10px;
+        background: rgba(255,255,255,0.20);
+        backdrop-filter: blur(8px);
+        padding: 4px 12px;
         border-radius: 999px;
         font-size: 0.76rem;
         font-weight: 600;
-        margin-top: 8px;
+        margin-top: 10px;
         margin-right: 6px;
+        border: 1px solid rgba(255,255,255,0.22);
     }
+
+    /* Pill navigation tabs */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+        background: rgba(148, 163, 184, 0.10);
+        padding: 6px;
+        border-radius: 14px;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 10px;
+        padding: 8px 18px;
+        font-weight: 600;
+        font-size: 0.9rem;
+    }
+    .stTabs [aria-selected="true"] {
+        background: linear-gradient(120deg, #FC8019, #EA580C) !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(252, 128, 25, 0.30);
+    }
+
+    /* Accent primary buttons */
+    .stButton > button[kind="primary"] {
+        background: linear-gradient(120deg, #FC8019, #EA580C);
+        border: none;
+        border-radius: 12px;
+        font-weight: 700;
+        box-shadow: 0 6px 16px rgba(252, 128, 25, 0.28);
+    }
+    .stButton > button[kind="primary"]:hover {
+        filter: brightness(1.06);
+        transform: translateY(-1px);
+    }
+    .stButton > button {
+        border-radius: 11px;
+        font-weight: 600;
+    }
+
+    /* Glassmorphic cards */
     .cart-card {
-        background: rgba(148, 163, 184, 0.12);
-        border: 1px solid rgba(148, 163, 184, 0.30);
+        background: rgba(148, 163, 184, 0.09);
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        border-radius: 16px;
+        padding: 16px 18px;
+        margin-bottom: 12px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+    .rest-banner {
         border-radius: 14px;
         padding: 14px 16px;
-        margin-bottom: 12px;
+        color: #ffffff;
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.14);
     }
     .dish-card {
         background: rgba(148, 163, 184, 0.08);
-        border: 1px solid rgba(148, 163, 184, 0.24);
-        border-radius: 12px;
-        padding: 10px 14px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 13px;
+        padding: 11px 14px;
         margin-bottom: 8px;
     }
+
+    /* Chat bubbles */
+    [data-testid="stChatMessage"] {
+        border-radius: 16px;
+        padding: 12px 16px;
+        margin-bottom: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    /* Badges */
     .status-pill {
         display: inline-block;
-        padding: 3px 10px;
+        padding: 4px 12px;
         border-radius: 999px;
-        font-size: 0.78rem;
+        font-size: 0.76rem;
         font-weight: 700;
         background: #dcfce7;
         color: #166534;
     }
     .rating-pill {
         display: inline-block;
-        padding: 1px 8px;
-        border-radius: 6px;
+        padding: 2px 8px;
+        border-radius: 7px;
         font-size: 0.76rem;
         font-weight: 700;
         background: #16a34a;
@@ -80,17 +149,41 @@ st.markdown(
     }
     .jain-pill {
         display: inline-block;
-        padding: 1px 7px;
+        padding: 2px 7px;
         border-radius: 6px;
         font-size: 0.72rem;
         font-weight: 700;
         background: #fef3c7;
         color: #92400e;
     }
+    .eta-pill {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        background: rgba(255,255,255,0.22);
+        color: #ffffff;
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+
+def _cuisine_theme(cuisine: str) -> tuple[str, str]:
+    """Return (emoji, CSS linear-gradient) per cuisine for rich visual restaurant cards."""
+    themes = {
+        "South Indian": ("🥞", "linear-gradient(125deg, #059669, #0D9488)"),
+        "North Indian": ("🍛", "linear-gradient(125deg, #EA580C, #D97706)"),
+        "Biryani": ("🍚", "linear-gradient(125deg, #B45309, #DC2626)"),
+        "Chinese": ("🍜", "linear-gradient(125deg, #DC2626, #9F1239)"),
+        "Street Food": ("🥙", "linear-gradient(125deg, #F59E0B, #EA580C)"),
+        "Healthy": ("🥗", "linear-gradient(125deg, #16A34A, #0284C7)"),
+        "Desserts": ("🍰", "linear-gradient(125deg, #DB2777, #9333EA)"),
+        "Seafood": ("🦐", "linear-gradient(125deg, #0284C7, #1D4ED8)"),
+    }
+    return themes.get(cuisine, ("🍽️", "linear-gradient(125deg, #475569, #1E293B)"))
 
 
 def _ist_greeting() -> tuple[str, str]:
@@ -449,18 +542,6 @@ with main_tab:
             u = usuals[0]
             st.caption(f"✨ Your usual: **{u['dish_name']}** from {u['restaurant_name']} ({u['count']}× ordered)")
 
-        # Bonus: Voice Ordering (Speech In via Groq Whisper)
-        audio_clip = st.audio_input("🎤 Voice order (English or Hinglish — powered by Groq Whisper)")
-        if audio_clip is not None:
-            sig = f"{len(audio_clip.getvalue())}:{hash(audio_clip.getvalue()[:64])}"
-            if sig != st.session_state.last_audio_sig:
-                st.session_state.last_audio_sig = sig
-                with st.spinner("Transcribing your voice order..."):
-                    spoken_text = _transcribe_voice(audio_clip)
-                if spoken_text:
-                    st.toast(f"Heard: {spoken_text}")
-                    st.session_state.pending_voice_prompt = spoken_text
-
         # Quick starter prompts (incl. Hinglish & time-of-day)
         qcols = st.columns(4)
         starter_prompt = None
@@ -492,11 +573,27 @@ with main_tab:
             st.session_state.last_spoken_idx = len(st.session_state.messages) - 1
             _speak_browser(st.session_state.messages[-1]["content"])
 
-        voice_prompt = st.session_state.pending_voice_prompt
-        if voice_prompt:
-            st.session_state.pending_voice_prompt = None
+        # Inline mic button built RIGHT inside the bottom chat typing bar! (Streamlit 1.69 native)
+        chat_val = st.chat_input(
+            "Ask Genie or click 🎤 inside this bar (English / Hinglish / typos OK)...",
+            accept_audio=True,
+        )
+        prompt = starter_prompt
+        if chat_val is not None:
+            if isinstance(chat_val, str):
+                prompt = chat_val.strip() or prompt
+            else:
+                text_part = (getattr(chat_val, "text", None) or chat_val.get("text") or "").strip()
+                audio_part = getattr(chat_val, "audio", None) or chat_val.get("audio")
+                if audio_part is not None:
+                    with st.spinner("Transcribing your voice order (Groq Whisper)..."):
+                        heard = _transcribe_voice(audio_part)
+                    if heard:
+                        st.toast(f"🎤 Heard: {heard}")
+                        prompt = f"{text_part} {heard}".strip() if text_part else heard
+                elif text_part:
+                    prompt = text_part
 
-        prompt = st.chat_input("e.g., Order spicy veg under ₹300, no peanuts (English / Hinglish / typos OK!)...") or starter_prompt or voice_prompt
         if prompt:
             st.session_state.messages.append({"role": "user", "content": prompt})
             with st.chat_message("user"):
@@ -611,35 +708,45 @@ with catalog_tab:
         params={"cuisine": cuisine_f or None, "max_eta_minutes": max_eta_f, "open_only": not show_closed, "limit": 20},
     )
     rests = rr.json().get("restaurants", []) if rr.status_code == 200 else []
-    for rest in rests:
-        c_emoji = _cuisine_emoji(rest["cuisine"])
-        with st.expander(
-            f"{c_emoji} {rest['id']} · {rest['name']} — {rest['cuisine']} · ⭐ {rest['rating']} · {rest['eta_minutes']} min "
-            f"{'(CLOSED)' if not rest['is_open'] else ''}"
-        ):
+    grid_cols = st.columns(2, gap="medium")
+    for idx, rest in enumerate(rests):
+        c_emoji, c_grad = _cuisine_theme(rest["cuisine"])
+        status_tag = " · CLOSED" if not rest["is_open"] else ""
+        with grid_cols[idx % 2]:
             st.markdown(
-                f"<span class='rating-pill'>★ {rest['rating']}</span> · "
-                f"**{rest['distance_km']} km** · ETA `{rest['eta_minutes']} min` · Hours: `{rest['open_hours']}`",
+                f"""
+                <div class="rest-banner" style="background:{c_grad};">
+                    <div>
+                        <div style="font-size:1.1rem;font-weight:800;">{c_emoji} {rest['name']}{status_tag}</div>
+                        <div style="font-size:0.8rem;opacity:0.92;">{rest['id']} · {rest['cuisine']} · {rest['distance_km']} km</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <span class="rating-pill">★ {rest['rating']}</span><br/>
+                        <span class="eta-pill">⏱ {rest['eta_minutes']} min</span>
+                    </div>
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
-            st.caption(rest["description"])
-            if rest.get("description_flagged"):
-                st.warning("🛡️ Prompt-injection text detected in restaurant description and sanitized automatically.")
-            if st.button("Load Safe Menu", key=f"menu_{rest['id']}"):
-                mr = _api_get(f"/api/restaurants/{rest['id']}/menu")
-                if mr.status_code == 200:
-                    dishes = mr.json().get("dishes", [])
-                    for d in dishes[:12]:
-                        jain_html = " <span class='jain-pill'>JAIN</span>" if d["jain_friendly"] else ""
-                        safe_txt = "✅ Safe" if d["safe_for_user"] else f"⚠️ {'; '.join(d['safety_issues'])}"
-                        st.markdown(
-                            f"<div class='dish-card'>"
-                            f"{_veg_badge(d['veg_type'])} <b>{d['name']}</b> <code>{d['id']}</code>{jain_html}"
-                            f"<br/>₹<b>{d['price']}</b> · {_spice_flames(d['spice_level'])} · "
-                            f"⏱ {d['eta_minutes']} min · ★ {d['rating']} · {safe_txt}"
-                            f"</div>",
-                            unsafe_allow_html=True,
-                        )
+            with st.expander(f"View menu & details — {rest['name']}"):
+                st.caption(rest["description"])
+                if rest.get("description_flagged"):
+                    st.warning("🛡️ Prompt-injection text detected in restaurant description and sanitized automatically.")
+                if st.button("Load Safe Menu", key=f"menu_{rest['id']}", use_container_width=True):
+                    mr = _api_get(f"/api/restaurants/{rest['id']}/menu")
+                    if mr.status_code == 200:
+                        dishes = mr.json().get("dishes", [])
+                        for d in dishes[:10]:
+                            jain_html = " <span class='jain-pill'>JAIN</span>" if d["jain_friendly"] else ""
+                            safe_txt = "✅ Safe" if d["safe_for_user"] else f"⚠️ {'; '.join(d['safety_issues'])}"
+                            st.markdown(
+                                f"<div class='dish-card'>"
+                                f"{_veg_badge(d['veg_type'])} <b>{d['name']}</b> <code>{d['id']}</code>{jain_html}"
+                                f"<br/>₹<b>{d['price']}</b> · {_spice_flames(d['spice_level'])} · "
+                                f"⏱ {d['eta_minutes']} min · ★ {d['rating']} · {safe_txt}"
+                                f"</div>",
+                                unsafe_allow_html=True,
+                            )
 
 with guardrails_tab:
     st.subheader("Guardrail & Prompt-Injection Audit Log")
