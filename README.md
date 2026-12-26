@@ -3,6 +3,18 @@
 > **India AI Open · Round 2 · AI Engineer (Build)**  
 > Order food safely from any AI assistant (Claude Desktop, Cursor, MCP Inspector) or Twiggy's own Genie chat — with **code-enforced guardrails**, **per-user Bearer auth**, and **mandatory `preview_order → place_order` confirmation**.
 
+## Live Deployment
+
+| Service | URL |
+|---|---|
+| **Genie Web App (Streamlit)** | https://twiggy-genie-web-4whp.onrender.com |
+| **Commerce API & Docs (FastAPI)** | https://twiggy-genie-api-qp51.onrender.com/docs |
+| **Health Check** | https://twiggy-genie-api-qp51.onrender.com/health |
+| **Remote MCP Endpoint** | `https://twiggy-genie-api-qp51.onrender.com/mcp` |
+| **Eval Token Endpoint** | `POST https://twiggy-genie-api-qp51.onrender.com/api/eval/token` |
+
+*(Demo login: `demo@twiggy.ai` / `demo1234` — first load after inactivity on Render free tier takes ~30–50 s to wake up.)*
+
 ---
 
 ## Architecture

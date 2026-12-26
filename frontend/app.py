@@ -53,22 +53,22 @@ def _headers() -> dict:
 
 
 def _api_get(path: str, params: dict | None = None):
-    with httpx.Client(timeout=20.0) as client:
+    with httpx.Client(timeout=90.0) as client:
         return client.get(f"{API_BASE}{path}", headers=_headers(), params=params)
 
 
 def _api_post(path: str, json_body: dict | None = None):
-    with httpx.Client(timeout=30.0) as client:
+    with httpx.Client(timeout=90.0) as client:
         return client.post(f"{API_BASE}{path}", headers=_headers(), json=json_body)
 
 
 def _api_put(path: str, json_body: dict):
-    with httpx.Client(timeout=20.0) as client:
+    with httpx.Client(timeout=90.0) as client:
         return client.put(f"{API_BASE}{path}", headers=_headers(), json=json_body)
 
 
 def _api_delete(path: str):
-    with httpx.Client(timeout=20.0) as client:
+    with httpx.Client(timeout=90.0) as client:
         return client.delete(f"{API_BASE}{path}", headers=_headers())
 
 
