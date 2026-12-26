@@ -175,6 +175,9 @@ A ready-to-use Blueprint is provided in [render.yaml](render.yaml):
 | G1 | Streaming SSE replies with readable tool-call trace | ✅ Done |
 | G2 | Preference memory from past orders (`"your usual"`) | ✅ Done |
 | G3 | Live order status updates pushed via SSE (`/api/orders/{id}/stream`) | ✅ Done |
+| Bonus | Voice ordering (`st.audio_input` + Groq `whisper-large-v3-turbo` speech-in & browser TTS speech-out) | ✅ Done |
+| Bonus | Hinglish & typo-tolerant ordering (*"kuch teekha 300 ke andar"*, *"biryni"*, *"spcy"*) | ✅ Done |
+| Bonus | Time-of-day meal suggestions (IST breakfast/lunch/snacks/dinner/late-night context) | ✅ Done |
 
 ---
 

@@ -11,7 +11,7 @@ import json
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -446,6 +446,44 @@ def api_agent_reset(
 ):
     reset_conversation(user.id, session_id=session_id)
     return {"status": "reset", "session_id": session_id}
+
+
+# ---------- Bonus: Voice Ordering Transcription (Groq Whisper Free Tier) ----------
+
+@app.post("/api/voice/transcribe")
+async def api_voice_transcribe(
+    audio: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+):
+    """Transcribe browser-recorded audio using Groq's free whisper-large-v3-turbo model."""
+    from backend.config import get_settings
+
+    settings = get_settings()
+    if not settings.groq_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Voice transcription requires GROQ_API_KEY configured on the server.",
+        )
+    content = await audio.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio file too large (max 10 MB).")
+
+    try:
+        from groq import Groq
+
+        client = Groq(api_key=settings.groq_api_key)
+        transcript = client.audio.transcriptions.create(
+            file=(audio.filename or "voice.wav", content),
+            model="whisper-large-v3-turbo",
+            prompt="Indian food ordering in English or Hinglish: biryani, paneer, masala dosa, jain, veg, spicy, rupees, peanut allergy.",
+            response_format="text",
+        )
+        text = (transcript if isinstance(transcript, str) else getattr(transcript, "text", "")).strip()
+        return {"text": text, "model": "groq/whisper-large-v3-turbo"}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Transcription failed: {exc}") from exc
 
 
 # ---------- Mount Authenticated Remote MCP Server at /mcp ----------

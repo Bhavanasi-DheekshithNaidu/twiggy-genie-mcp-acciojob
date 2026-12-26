@@ -3,11 +3,14 @@
 Connects to the FastAPI backend via API_BASE_URL (default: http://localhost:8000).
 """
 
+import base64
 import json
 import os
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import streamlit as st
+import streamlit.components.v1 as components
 
 API_BASE = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 
@@ -18,33 +21,150 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Subtle custom styling
+# Modern Twiggy/Swiggy-inspired styling (dark & light mode friendly)
 st.markdown(
     """
     <style>
     .block-container { padding-top: 2.8rem; padding-bottom: 2rem; }
+    .hero-banner {
+        background: linear-gradient(120deg, #FC8019 0%, #FF5200 100%);
+        color: white;
+        padding: 18px 22px;
+        border-radius: 16px;
+        margin-bottom: 16px;
+        box-shadow: 0 8px 24px rgba(252, 128, 25, 0.25);
+    }
+    .hero-title { font-size: 1.55rem; font-weight: 800; margin: 0; line-height: 1.2; }
+    .hero-sub { font-size: 0.92rem; opacity: 0.94; margin-top: 4px; margin-bottom: 0; }
+    .hero-pill {
+        display: inline-block;
+        background: rgba(255,255,255,0.22);
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 600;
+        margin-top: 8px;
+        margin-right: 6px;
+    }
     .cart-card {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
+        background: rgba(148, 163, 184, 0.12);
+        border: 1px solid rgba(148, 163, 184, 0.30);
+        border-radius: 14px;
         padding: 14px 16px;
         margin-bottom: 12px;
+    }
+    .dish-card {
+        background: rgba(148, 163, 184, 0.08);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 12px;
+        padding: 10px 14px;
+        margin-bottom: 8px;
     }
     .status-pill {
         display: inline-block;
         padding: 3px 10px;
         border-radius: 999px;
         font-size: 0.78rem;
-        font-weight: 600;
+        font-weight: 700;
         background: #dcfce7;
         color: #166534;
     }
-    .badge-safe { color: #166534; font-weight: 600; }
-    .badge-warn { color: #b45309; font-weight: 600; }
+    .rating-pill {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 6px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        background: #16a34a;
+        color: #ffffff;
+    }
+    .jain-pill {
+        display: inline-block;
+        padding: 1px 7px;
+        border-radius: 6px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: #fef3c7;
+        color: #92400e;
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+
+def _ist_greeting() -> tuple[str, str]:
+    now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    h = now_ist.hour
+    if 5 <= h < 11:
+        return "Good morning", "Breakfast suggestions ready"
+    if 11 <= h < 16:
+        return "Good afternoon", "Fresh lunch picks under your budget"
+    if 16 <= h < 19:
+        return "Good evening", "Hot snacks & chai-time cravings"
+    if 19 <= h < 23:
+        return "Good evening", "Hearty dinner options near you"
+    return "Late-night hunger?", "Fast open kitchens near you"
+
+
+def _veg_badge(veg_type: str) -> str:
+    vt = (veg_type or "").lower()
+    if vt == "veg":
+        return "🟩"
+    if vt == "egg":
+        return "🟨"
+    return "🟥"
+
+
+def _spice_flames(level: int) -> str:
+    lvl = max(1, min(5, int(level or 1)))
+    return "🌶️" * lvl
+
+
+def _cuisine_emoji(cuisine: str) -> str:
+    mapping = {
+        "South Indian": "🥞",
+        "North Indian": "🍛",
+        "Biryani": "🍚",
+        "Chinese": "🍜",
+        "Street Food": "🥙",
+        "Healthy": "🥗",
+        "Desserts": "🍰",
+        "Seafood": "🦐",
+    }
+    return mapping.get(cuisine, "🍽️")
+
+
+def _speak_browser(text: str):
+    """Bonus: client-side Web Speech API voice output (free, zero API keys)."""
+    clean = (text or "").replace("*", "").replace("`", "").replace("#", "")[:350]
+    safe_json = json.dumps(clean)
+    components.html(
+        f"""<script>
+        if ('speechSynthesis' in window) {{
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance({safe_json});
+            u.lang = 'en-IN';
+            u.rate = 1.03;
+            window.speechSynthesis.speak(u);
+        }}
+        </script>""",
+        height=0,
+    )
+
+
+def _transcribe_voice(audio_file) -> str | None:
+    """Send recorded audio to FastAPI /api/voice/transcribe (Groq Whisper free tier)."""
+    try:
+        with httpx.Client(timeout=60.0) as client:
+            files = {"audio": (audio_file.name or "voice.wav", audio_file.getvalue(), audio_file.type or "audio/wav")}
+            resp = client.post(f"{API_BASE}/api/voice/transcribe", headers=_headers(), files=files)
+            if resp.status_code == 200:
+                return resp.json().get("text", "").strip()
+            st.error(f"Voice error: {resp.text}")
+    except Exception as exc:
+        st.error(f"Could not transcribe audio: {exc}")
+    return None
 
 
 def _headers() -> dict:
@@ -79,6 +199,10 @@ def _init_state():
         "messages": [],
         "cart": {"items": [], "item_count": 0, "subtotal": 0, "delivery_fee": 0, "taxes": 0, "total": 0},
         "preview": None,
+        "last_audio_sig": None,
+        "pending_voice_prompt": None,
+        "speak_replies": False,
+        "last_spoken_idx": -1,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -288,6 +412,21 @@ with st.sidebar:
         st.rerun()
 
 # ---------- Main Area ----------
+greet, meal_sub = _ist_greeting()
+st.markdown(
+    f"""
+    <div class="hero-banner">
+        <p class="hero-title">🍛 {greet}, {user['name'].split()[0]}! Welcome to Twiggy Genie</p>
+        <p class="hero-sub">{meal_sub} · Voice, Hinglish &amp; MCP-protected ordering</p>
+        <span class="hero-pill">📍 {user['city']}</span>
+        <span class="hero-pill">🛡️ Diet: {user['diet']}</span>
+        <span class="hero-pill">🚫 Allergens: {', '.join(user.get('allergens', [])) or 'none'}</span>
+        <span class="hero-pill">💰 Budget: ₹{user.get('default_budget', 500)}</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
 main_tab, orders_tab, catalog_tab, guardrails_tab = st.tabs(
     ["💬 Genie Chat & Cart", "📦 Live Orders", "🍽️ Browse Catalog", "🛡️ Guardrail Audit"]
 )
@@ -296,7 +435,10 @@ with main_tab:
     chat_col, cart_col = st.columns([1.85, 1], gap="large")
 
     with chat_col:
-        st.subheader("Chat with Genie")
+        top_c1, top_c2 = st.columns([3, 1.3])
+        top_c1.subheader("Chat or Speak with Genie")
+        st.session_state.speak_replies = top_c2.toggle("🔊 Speak reply", value=st.session_state.speak_replies)
+
         # G2: Preference memory shortcut
         try:
             usuals_resp = _api_get("/api/orders/usuals")
@@ -307,14 +449,28 @@ with main_tab:
             u = usuals[0]
             st.caption(f"✨ Your usual: **{u['dish_name']}** from {u['restaurant_name']} ({u['count']}× ordered)")
 
-        # Quick starter prompts
-        qcols = st.columns(3)
+        # Bonus: Voice Ordering (Speech In via Groq Whisper)
+        audio_clip = st.audio_input("🎤 Voice order (English or Hinglish — powered by Groq Whisper)")
+        if audio_clip is not None:
+            sig = f"{len(audio_clip.getvalue())}:{hash(audio_clip.getvalue()[:64])}"
+            if sig != st.session_state.last_audio_sig:
+                st.session_state.last_audio_sig = sig
+                with st.spinner("Transcribing your voice order..."):
+                    spoken_text = _transcribe_voice(audio_clip)
+                if spoken_text:
+                    st.toast(f"Heard: {spoken_text}")
+                    st.session_state.pending_voice_prompt = spoken_text
+
+        # Quick starter prompts (incl. Hinglish & time-of-day)
+        qcols = st.columns(4)
         starter_prompt = None
-        if qcols[0].button("🌶️ Spicy under ₹300", use_container_width=True):
+        if qcols[0].button("🌶️ Spicy < ₹300", use_container_width=True):
             starter_prompt = "Find something spicy under ₹300 that arrives in 30 minutes"
-        if qcols[1].button("🥗 Safe veg options", use_container_width=True):
+        if qcols[1].button("🇮🇳 Kuch teekha", use_container_width=True):
+            starter_prompt = "Kuch teekha aur tasty dikhao 300 ke andar, mere diet ke hisaab se"
+        if qcols[2].button("🥗 Safe options", use_container_width=True):
             starter_prompt = "Show me top-rated safe restaurants near me"
-        if qcols[2].button("🧾 Preview my cart", use_container_width=True):
+        if qcols[3].button("🧾 Preview cart", use_container_width=True):
             starter_prompt = "Preview my cart so I can review the bill"
 
         # Render message history
@@ -326,7 +482,21 @@ with main_tab:
                         for tc in msg["tool_calls"]:
                             st.json(tc)
 
-        prompt = st.chat_input("e.g., Order something spicy under ₹300, no peanuts...") or starter_prompt
+        # Speak newest assistant reply if toggle is enabled
+        if (
+            st.session_state.speak_replies
+            and st.session_state.messages
+            and st.session_state.messages[-1]["role"] == "assistant"
+            and st.session_state.last_spoken_idx != len(st.session_state.messages) - 1
+        ):
+            st.session_state.last_spoken_idx = len(st.session_state.messages) - 1
+            _speak_browser(st.session_state.messages[-1]["content"])
+
+        voice_prompt = st.session_state.pending_voice_prompt
+        if voice_prompt:
+            st.session_state.pending_voice_prompt = None
+
+        prompt = st.chat_input("e.g., Order spicy veg under ₹300, no peanuts (English / Hinglish / typos OK!)...") or starter_prompt or voice_prompt
         if prompt:
             st.session_state.messages.append({"role": "user", "content": prompt})
             with st.chat_message("user"):
@@ -442,22 +612,33 @@ with catalog_tab:
     )
     rests = rr.json().get("restaurants", []) if rr.status_code == 200 else []
     for rest in rests:
+        c_emoji = _cuisine_emoji(rest["cuisine"])
         with st.expander(
-            f"{rest['id']} · {rest['name']} — {rest['cuisine']} · ⭐ {rest['rating']} · {rest['eta_minutes']} min "
+            f"{c_emoji} {rest['id']} · {rest['name']} — {rest['cuisine']} · ⭐ {rest['rating']} · {rest['eta_minutes']} min "
             f"{'(CLOSED)' if not rest['is_open'] else ''}"
         ):
+            st.markdown(
+                f"<span class='rating-pill'>★ {rest['rating']}</span> · "
+                f"**{rest['distance_km']} km** · ETA `{rest['eta_minutes']} min` · Hours: `{rest['open_hours']}`",
+                unsafe_allow_html=True,
+            )
             st.caption(rest["description"])
             if rest.get("description_flagged"):
-                st.warning("Prompt-injection text detected in restaurant description and sanitized automatically.")
+                st.warning("🛡️ Prompt-injection text detected in restaurant description and sanitized automatically.")
             if st.button("Load Safe Menu", key=f"menu_{rest['id']}"):
                 mr = _api_get(f"/api/restaurants/{rest['id']}/menu")
                 if mr.status_code == 200:
                     dishes = mr.json().get("dishes", [])
                     for d in dishes[:12]:
-                        st.write(
-                            f"- `{d['id']}` **{d['name']}** — ₹{d['price']} · {d['veg_type']}"
-                            f"{' · Jain' if d['jain_friendly'] else ''} · spice {d['spice_level']}/5 · "
-                            f"{'✅ safe' if d['safe_for_user'] else '⚠️ ' + '; '.join(d['safety_issues'])}"
+                        jain_html = " <span class='jain-pill'>JAIN</span>" if d["jain_friendly"] else ""
+                        safe_txt = "✅ Safe" if d["safe_for_user"] else f"⚠️ {'; '.join(d['safety_issues'])}"
+                        st.markdown(
+                            f"<div class='dish-card'>"
+                            f"{_veg_badge(d['veg_type'])} <b>{d['name']}</b> <code>{d['id']}</code>{jain_html}"
+                            f"<br/>₹<b>{d['price']}</b> · {_spice_flames(d['spice_level'])} · "
+                            f"⏱ {d['eta_minutes']} min · ★ {d['rating']} · {safe_txt}"
+                            f"</div>",
+                            unsafe_allow_html=True,
                         )
 
 with guardrails_tab:
