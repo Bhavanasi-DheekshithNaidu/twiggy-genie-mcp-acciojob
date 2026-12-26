@@ -332,6 +332,20 @@ def api_add_to_cart(
         raise _handle_domain_error(exc) from exc
 
 
+@app.put("/api/cart/items/{dish_id}")
+def api_update_cart_quantity(
+    dish_id: str,
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        qty = max(0, min(20, int(payload.get("quantity", 0))))
+        return services.update_cart_quantity(db, user, dish_id=dish_id, quantity=qty)
+    except Exception as exc:
+        raise _handle_domain_error(exc) from exc
+
+
 @app.delete("/api/cart")
 def api_clear_cart(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return services.clear_cart(db, user)
